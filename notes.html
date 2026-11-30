@@ -38,6 +38,12 @@ button:hover,button:focus-visible{border-color:var(--acc);outline:none}
 .btb .grip{cursor:grab}
 #stat{white-space:pre-line}
 .warn{color:#e0645a}
+:root[data-theme=dark]{color-scheme:dark}
+.tc{flex:1;min-width:0}
+.rem{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;font:13px Inter,system-ui,sans-serif}
+.rem input{font:13px Inter,system-ui,sans-serif;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.rem input.od{border-color:#e0645a;color:#e0645a}
+.rem button{font-size:12px;padding:1px 8px}
 .ti{display:flex;gap:10px;align-items:flex-start;padding:2px 0}
 .ti input{width:18px;height:18px;margin:5px 0 0;accent-color:var(--acc);flex:none}
 .ttx{flex:1;min-width:0;outline:none;white-space:pre-wrap}
@@ -86,7 +92,7 @@ canvas{display:block;width:100%;background:transparent;border:1px dashed var(--l
 @media(min-width:701px){body.hide #side{display:none}}
 @media(max-width:700px){#side{position:fixed;inset:0 auto 0 0;z-index:20;width:min(300px,86vw);background:var(--bg);box-shadow:2px 0 12px #0005;transform:translateX(-102%);transition:transform .18s}
 body.open #side{transform:none}body.open #bd{display:block}#main{padding:16px 14px}}
-@media print{#side,.bar,.tools,.btb,.hint,.col:empty,.sw,.tx,.tadd,#top,#bd{display:none!important}body{display:block;height:auto;background:#fff}#wrap{display:block}#main{overflow:visible;padding:0;max-width:none;background:none}canvas,.wrap img{border:0}.blk,.pin{break-inside:avoid}.blk{outline:0!important}}
+@media print{#side,.bar,.tools,.btb,.hint,.col:empty,.sw,.tx,.tadd,.rem,#top,#bd{display:none!important}body{display:block;height:auto;background:#fff}#wrap{display:block}#main{overflow:visible;padding:0;max-width:none;background:none}canvas,.wrap img{border:0}.blk,.pin{break-inside:avoid}.blk{outline:0!important}}
 </style></head><body>
 <div id="side">
  <div class="row"><input id="q" placeholder="Search notes"><button id="add" title="New note">+</button></div>
@@ -128,7 +134,8 @@ function drawList(){
  const f=notes.filter(n=>!q||plain(n).includes(q)).sort((a,b)=>b.updated-a.updated);
  $('#list').replaceChildren(...f.map(n=>el('div',{className:'item'+(cc(n)?' cl':'')+(n===cur?' on':''),style:cc(n)?'--c:'+cc(n):'',on:{click:()=>openNote(n)}},
   el('b',{textContent:n.title||'Untitled'}),
-  el('small',{textContent:new Date(n.updated).toLocaleDateString()+(n.tags.length?'  '+n.tags.map(t=>'#'+t).join(' '):'')}))));
+  el('small',{textContent:new Date(n.updated).toLocaleDateString()+(n.tags.length?'  '+n.tags.map(t=>'#'+t).join(' '):'')}),
+  ...(isFinite(nextRem(n))?[el('small',{className:nextRem(n)<Date.now()?'warn':'',textContent:'Due '+fmt(nextRem(n))})]:[]))));
 }
 async function newNote(){flush();const n={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',tags:[],updated:Date.now(),blocks:[{t:'text',v:''}]};notes.unshift(n);await put(n);openNote(n)}
 async function openNote(n){flush();cur=n;document.body.classList.remove('open');drawList();await load(n);if(cur===n)render()}
@@ -154,6 +161,7 @@ function render(){
  const title=el('div',{id:'title',contentEditable:true,'data-ph':'Untitled',textContent:cur.title,style:cc(cur)?'--hl:'+cc(cur):'',on:{input:e=>{cur.title=e.target.innerText.replace(/\n/g,' ');save()},keydown:e=>{if(e.key==='Enter'){e.preventDefault();const f=$('#main .txt,#main .ttx');f&&f.focus()}}}});
  const tw=el('div',{className:'tw',on:{click:e=>{if(e.target===tw)title.focus()}}},title);
  const sw=el('div',{className:'sw'},...['',...COLS].map(c=>el('button',{className:(c?'':'no ')+(cc(cur)===c?'on':''),title:c?'Note colour':'No colour',style:c?'--c:'+c:'',on:{click:()=>{cur.col=c||undefined;save();render();drawList()}}})));
+ const rm=remRow(cur.rem,v=>{cur.rem=v;save();render()},'Add a reminder',()=>cur.title||'Note',()=>'',false);
  const tg=el('input',{id:'ntags',placeholder:'Tags, separated by commas',value:cur.tags.join(', '),on:{input:e=>{cur.tags=e.target.value.split(',').map(s=>s.trim().replace(/^#/,'')).filter(Boolean);save()}}});
  const bl=el('div',{}),rows=[];
  cur.blocks.forEach((b,i)=>{if(!b.c)rows.push({b,i});else{let g=rows[rows.length-1];if(!g||!g.l)rows.push(g={l:[],r:[]});g[b.c].push([b,i]);g.last=b}});
@@ -166,7 +174,7 @@ function render(){
   el('button',{textContent:'+ Picture',on:{click:()=>$('#file').click()}}),
   el('button',{textContent:'+ Handwriting',on:{click:()=>addBlock({t:'ink',s:[]})}}),
   el('button',{textContent:'+ To-do list',on:{click:()=>addBlock({t:'todo',items:[{v:'',d:false}]})}}));
- m.replaceChildren(bar,tw,sw,tg,bl,adds);
+ m.replaceChildren(bar,tw,sw,rm,tg,bl,adds);
 }
 function addBlock(b){cur.blocks.push(b);save();render();$('#main').scrollTo(0,1e6)}
 function drop(b,t,after,c){const a=cur.blocks;if(b!==t){a.splice(a.indexOf(b),1);a.splice(a.indexOf(t)+(after?1:0),0,b)}b.c=c;save();render()}
@@ -188,6 +196,24 @@ function block(b,i){
 }
 const textBox=(o,k,ph,cls)=>el('div',{className:cls,contentEditable:true,'data-ph':ph,textContent:o[k]||'',on:{input:e=>{o[k]=e.target.innerText;save()}}});
 
+/* reminders: due dates inside the app, plus an .ics file so the phone calendar fires the alert */
+const loc=t=>new Date(t-new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16);
+const fmt=t=>new Date(t).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const nxt=()=>Math.ceil((Date.now()+6e4)/36e5)*36e5;
+const rems=n=>[n.rem,...n.blocks.flatMap(b=>b.t==='todo'?b.items.filter(i=>!i.d).map(i=>i.r):[])].filter(Boolean);
+const nextRem=n=>Math.min(...rems(n),Infinity);
+function remRow(t,set,label,ttl,desc,done){
+ if(!t)return el('div',{className:'rem'},el('button',{textContent:'⏰ '+label,on:{click:()=>set(nxt())}}));
+ return el('div',{className:'rem'},
+  el('input',{type:'datetime-local',value:loc(t),className:t<Date.now()&&!done?'od':'',on:{change:e=>set(e.target.value?new Date(e.target.value).getTime():undefined)}}),
+  el('button',{textContent:'Add to calendar',on:{click:()=>ics(ttl(),t,desc())}}),
+  el('button',{textContent:'Clear',on:{click:()=>set(undefined)}}))}
+function ics(title,t,desc){
+ const z=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+ const esc=x=>(x||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+ const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Notes//EN','BEGIN:VEVENT','UID:'+uid()+'@notes','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(t),'DTEND:'+z(t+9e5),'SUMMARY:'+esc(title),'DESCRIPTION:'+esc(desc),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(title),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'];
+ el('a',{href:URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'})),download:'reminder.ics'}).click()}
+
 /* to-do list: Enter adds an item, Backspace on an empty item removes it */
 function todoBox(b){
  const box=el('div',{});
@@ -196,8 +222,8 @@ function todoBox(b){
    input:e=>{it.v=e.target.innerText;save()},
    keydown:e=>{if(e.key==='Enter'){e.preventDefault();b.items.splice(i+1,0,{v:'',d:false});save();draw(i+1)}
     else if(e.key==='Backspace'&&!it.v&&b.items.length>1){e.preventDefault();b.items.splice(i,1);save();draw(Math.max(0,i-1))}}}});
-  const c=el('input',{type:'checkbox',checked:it.d,on:{change:e=>{it.d=e.target.checked;t.classList.toggle('done',it.d);save()}}});
-  return el('div',{className:'ti'},c,t,el('button',{className:'tx',title:'Remove item',textContent:'✕',on:{click:()=>{if(b.items.length>1)b.items.splice(i,1);else b.items[0]={v:'',d:false};save();draw()}}}))};
+  const c=el('input',{type:'checkbox',checked:it.d,on:{change:e=>{it.d=e.target.checked;save();draw()}}});
+  return el('div',{className:'ti'},c,el('div',{className:'tc'},t,remRow(it.r,v=>{it.r=v;save();draw()},'Remind me',()=>it.v||'To-do',()=>cur.title,it.d)),el('button',{className:'tx',title:'Remove item',textContent:'✕',on:{click:()=>{if(b.items.length>1)b.items.splice(i,1);else b.items[0]={v:'',d:false};save();draw()}}}))};
  const draw=f=>{box.replaceChildren(...b.items.map(row),el('button',{className:'tadd',textContent:'+ Add item',on:{click:()=>{b.items.push({v:'',d:false});save();draw(b.items.length-1)}}}));
   const x=f!=null&&box.querySelectorAll('.ttx')[f];
   if(x){x.focus();const g=document.createRange();g.selectNodeContents(x);g.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(g)}};
